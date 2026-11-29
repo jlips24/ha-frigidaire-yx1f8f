@@ -1,0 +1,15 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Configure Frigidaire YX1F8F",
+        "description": "Select the IR transmitter and optional room temperature sensor.",
+        "data": {
+          "remote_entity": "IR transmitter",
+          "device_name": "Broadlink device name",
+          "temperature_sensor": "Room temperature sensor"
+        }
+      }
+    }
+  }
+}
