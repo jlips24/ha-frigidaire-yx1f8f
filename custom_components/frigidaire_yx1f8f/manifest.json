@@ -5,7 +5,7 @@
   "config_flow": true,
   "documentation": "https://www.home-assistant.io/integrations/remote/",
   "requirements": [],
-  "iot_class": "assumed_state"
+  "iot_class": "assumed_state",
   "codeowners": ["@jlips24"],
   "issue_tracker": "https://github.com/jlips24/ha-frigidaire-yx1f8f/issues"
 }
