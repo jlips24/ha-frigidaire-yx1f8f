@@ -1,7 +1,7 @@
 """YX1F8F Broadlink IR frame generation from captured reference signals.
 
-Only the Cool fan bits are established. Unknown Eco/Fan Only encodings
-must not be extrapolated. Captured reference frames remain authoritative.
+Cool fan-speed bits and the Eco mode delta are inferred from genuine
+Cool/Eco captures. Fan Only is not yet established.
 """
 import base64
 import json
@@ -36,12 +36,21 @@ def _unpack(code: str):
     return raw, payload, pulses, offsets
 
 
+def _set_space(payload, pulses, offsets, pulse_index, value):
+    """Set a logical bit without changing packet lengths or other timings."""
+    start, end = offsets[pulse_index]
+    if end - start != 1:
+        raise ValueError(f"Unexpected pulse width at {pulse_index}")
+    if (pulses[pulse_index] >= 35) != bool(value):
+        payload[start] = 56 if value else 20
+
+
 def generate(command: str) -> str:
-    """Generate Broadlink Base64 on demand; exact references bypass mutation."""
+    """Build a Broadlink packet from a captured temperature reference."""
     if command in REFERENCES:
         return REFERENCES[command]
     parts = command.split("_")
-    if len(parts) != 3 or parts[0] != "cool" or parts[2] not in FAN_BITS:
+    if len(parts) != 3 or parts[0] not in ("cool", "eco") or parts[2] not in FAN_BITS:
         raise ValueError(f"Unsupported/unverified YX1F8F command: {command}")
     try:
         temperature = int(parts[1])
@@ -49,21 +58,29 @@ def generate(command: str) -> str:
         raise ValueError("Invalid temperature") from exc
     if not 60 <= temperature <= 90:
         raise ValueError("Temperature outside 60–90°F")
-    # At 65°F, the genuine Medium frame is the more reliable reference.
+
+    # Preserve the captured temperature encoding; it is not a simple counter.
+    # At 65°F, the genuine medium capture is the reliable source for fan edits.
     reference = f"cool_{temperature}_auto"
     raw, payload, pulses, offsets = _unpack(REFERENCES[reference])
-    desired_low, desired_medium = FAN_BITS[parts[2]]
+    if len(pulses) != 280:
+        raise ValueError("Unexpected YX1F8F frame layout")
     mutable = bytearray(payload)
-    for bit_index, bit_value in ((4, desired_low), (5, desired_medium)):
-        pulse_index = 3 + 2 * bit_index
-        start, end = offsets[pulse_index]
-        # These fan bits are encoded as a one-byte space in verified captures.
-        if end - start != 1:
-            raise ValueError("Unexpected fan-bit pulse representation")
-        original = pulses[pulse_index]
-        # Preserve pulse duration when already correct; otherwise use the
-        # observed short/long timings from this reference frame.
-        if (original >= 35) != bool(bit_value):
-            mutable[start] = 56 if bit_value else 20
+
+    # Four consecutive frames: two command frames, repeated once.
+    # Cool vs Eco 72°F Auto genuine captures differ at space indices
+    # 7, 135, 137 and again at 147, 275, 277. These encode the mode
+    # and its auxiliary bits; all three must be changed together.
+    if parts[0] == "eco":
+        for offset in (0, 140):
+            _set_space(mutable, pulses, offsets, 7 + offset, 1)
+            _set_space(mutable, pulses, offsets, 135 + offset, 0)
+            _set_space(mutable, pulses, offsets, 137 + offset, 0)
+
+    low, medium = FAN_BITS[parts[2]]
+    for offset in (0, 140):
+        _set_space(mutable, pulses, offsets, 11 + offset, low)
+        _set_space(mutable, pulses, offsets, 13 + offset, medium)
+
     result = raw[:4] + bytes(mutable) + raw[4 + len(payload):]
     return base64.b64encode(result).decode("ascii")

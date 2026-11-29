@@ -1,7 +1,7 @@
 {
   "domain": "frigidaire_yx1f8f",
   "name": "Frigidaire YX1F8F IR",
-  "version": "0.1.0",
+  "version": "0.3.0",
   "config_flow": true,
   "documentation": "https://www.home-assistant.io/integrations/remote/",
   "requirements": [],
