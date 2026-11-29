@@ -36,3 +36,5 @@ Generated Cool fan combinations outside the tested temperatures (60, 65, 72, 74Â
 ## Limitations
 
 The standard Home Assistant climate entity doesn't expose a native Eco mode distinct from Cool for every integration. Eco and Cool are represented as presets, but Eco currently has only the validated 72Â°F Auto command. This v0.1.0 focuses on safe IR transmission, configuration, and assumed-state persistence. Test on your own unit before relying on automations. This is not an official Frigidaire integration.
+
+This project is an independent, community-developed Home Assistant integration. It is not affiliated with, endorsed by, or supported by Frigidaire or Electrolux.
