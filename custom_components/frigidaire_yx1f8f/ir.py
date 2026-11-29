@@ -67,15 +67,12 @@ def generate(command: str) -> str:
         raise ValueError("Unexpected YX1F8F frame layout")
     mutable = bytearray(payload)
 
-    # Four consecutive frames: two command frames, repeated once.
-    # Cool vs Eco 72°F Auto genuine captures differ at space indices
-    # 7, 135, 137 and again at 147, 275, 277. These encode the mode
-    # and its auxiliary bits; all three must be changed together.
+    # Genuine Cool 72 Auto vs Eco 72 Auto differs in exactly three
+    # logical pulse positions: 7, 135, 137. The later frames are NOT
+    # duplicates of these mode bits. Do not alter 147, 275, or 277.
     if parts[0] == "eco":
-        for offset in (0, 140):
-            _set_space(mutable, pulses, offsets, 7 + offset, 1)
-            _set_space(mutable, pulses, offsets, 135 + offset, 0)
-            _set_space(mutable, pulses, offsets, 137 + offset, 0)
+        for index, value in ((7, 1), (135, 0), (137, 0)):
+            _set_space(mutable, pulses, offsets, index, value)
 
     low, medium = FAN_BITS[parts[2]]
     for offset in (0, 140):
