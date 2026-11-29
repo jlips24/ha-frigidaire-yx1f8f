@@ -16,8 +16,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities([FrigidaireClimate(entry)])
 
 class FrigidaireClimate(ClimateEntity, RestoreEntity):
-    _attr_has_entity_name = True
-    _attr_name = None
+    _attr_has_entity_name = False
+    _attr_name = "Frigidaire AC"
     _attr_temperature_unit = UnitOfTemperature.FAHRENHEIT
     _attr_min_temp = 60
     _attr_max_temp = 90
