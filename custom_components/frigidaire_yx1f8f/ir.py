@@ -1,8 +1,10 @@
-"""YX1F8F Broadlink IR frame generation from captured reference signals.
+"""Generate Frigidaire YX1F8F IR commands from temperature-specific Broadlink captures.
 
-Cool fan-speed bits and the Eco mode delta are inferred from genuine
-Cool/Eco captures. Fan Only is not yet established.
+The 60–90°F Eco/Low and Cool/Auto captures preserve temperature/mode-specific
+bits. Fan speed occupies space positions 11 (low) and 13 (medium) of the first
+transmission; later transmissions must not be modified for fan speed.
 """
+
 import base64
 import json
 from pathlib import Path
@@ -29,7 +31,7 @@ def _unpack(code: str):
         if v == 0:
             if i + 2 > len(payload):
                 raise ValueError("Truncated extended pulse")
-            v = int.from_bytes(payload[i:i+2], "big")
+            v = int.from_bytes(payload[i:i + 2], "big")
             i += 2
         pulses.append(v)
         offsets.append((start, i))
@@ -37,7 +39,7 @@ def _unpack(code: str):
 
 
 def _set_space(payload, pulses, offsets, pulse_index, value):
-    """Set a logical bit without changing packet lengths or other timings."""
+    """Change one fan bit without changing other pulse timings or packet size."""
     start, end = offsets[pulse_index]
     if end - start != 1:
         raise ValueError(f"Unexpected pulse width at {pulse_index}")
@@ -46,7 +48,12 @@ def _set_space(payload, pulses, offsets, pulse_index, value):
 
 
 def generate(command: str) -> str:
-    """Build a Broadlink packet from a captured temperature reference."""
+    """Return a Broadlink Base64 packet, requiring no learned remote commands.
+
+    Exact recordings take precedence. Remaining Cool fan speeds are generated
+    from same-temperature Cool/Auto; Eco fan speeds from Eco/Low. Critically,
+    Eco cannot be derived reliably from Cool through a fixed mode-bit delta.
+    """
     if command in REFERENCES:
         return REFERENCES[command]
     parts = command.split("_")
@@ -59,25 +66,18 @@ def generate(command: str) -> str:
     if not 60 <= temperature <= 90:
         raise ValueError("Temperature outside 60–90°F")
 
-    # Preserve the captured temperature encoding; it is not a simple counter.
-    # At 65°F, the genuine medium capture is the reliable source for fan edits.
-    reference = f"cool_{temperature}_auto"
+    reference = (
+        f"eco_{temperature}_low" if parts[0] == "eco"
+        else f"cool_{temperature}_auto"
+    )
     raw, payload, pulses, offsets = _unpack(REFERENCES[reference])
     if len(pulses) != 280:
         raise ValueError("Unexpected YX1F8F frame layout")
     mutable = bytearray(payload)
 
-    # Genuine Cool 72 Auto vs Eco 72 Auto differs in exactly three
-    # logical pulse positions: 7, 135, 137. The later frames are NOT
-    # duplicates of these mode bits. Do not alter 147, 275, or 277.
-    if parts[0] == "eco":
-        for index, value in ((7, 1), (135, 0), (137, 0)):
-            _set_space(mutable, pulses, offsets, index, value)
-
     low, medium = FAN_BITS[parts[2]]
-    for offset in (0, 140):
-        _set_space(mutable, pulses, offsets, 11 + offset, low)
-        _set_space(mutable, pulses, offsets, 13 + offset, medium)
+    _set_space(mutable, pulses, offsets, 11, low)
+    _set_space(mutable, pulses, offsets, 13, medium)
 
     result = raw[:4] + bytes(mutable) + raw[4 + len(payload):]
     return base64.b64encode(result).decode("ascii")
